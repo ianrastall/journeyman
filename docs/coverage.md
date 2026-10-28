@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | Party control | Four original fixture actors; player chooses actions; combat focus follows initiative/reaction | Invalid actors and wrong-turn actions rejected; no legal level/class builds or split party |
 | Exploration | Original three-location network, shared party travel, keyed door, chart recovery | Routes and door prerequisites checked; connected reciprocal content graph tested |
-| Social interaction | Authored keeper request and offered key | Player chooses whether to ask or return chart; no model or persuasion system |
+| Social interaction | Authored keeper request and offered key, reachable through interpreted intent | Player chooses whether to ask or return chart; no open-ended NPC dialogue or persuasion system |
 | Search | Explicit fixture campaign procedure: d20 + content bonus, target 12, one attempt per party | Seed/resume parity, both outcomes and failure recovery tested; no verified fifth-edition skill system |
 | RNG | Core-owned seeded SplitMix64 with unbiased d20 sampling | Persisted with transaction; required development seed; production randomness policy still open |
 | Inventory / objective | Shared stair key and single chart instance | Duplicate taking, illegal returns and completion rejected; no general inventory implementation |
@@ -16,5 +16,5 @@
 | Shield interrupt | Persisted hit-before-damage decision; slot/reaction spending; triggering attack rechecked; expiration on own turn start | Cast/decline, ineffective Shield, critical hit, skipped unconscious turn, reopen, competing responses, failed-write rollback and replay tested; no other spells or general effect timers |
 | Knockout recovery | Explicit one-hour wait after training wakes knocked-out PCs at 1 HP | No HP/slot restoration; waiting is time advancement rather than an unconscious PC action |
 | Fifth-edition sources | Selected primary combat/Shield procedures checked; no compendium imported | [Source audit and declared limits](combat-rules.md); no redistributed rulebook text, general spell/character coverage or full conformance claim |
-| Local DM / generation | Not implemented | Targeted local cache audit found an incomplete model; latency and offline inference unproven |
+| Local DM / generation | Loopback adapter; legal action selection, clarification, unsupported intent; player confirms; optional receipt narration | Qwen3-4B Q4_K_M / Vulkan live playthrough passed; malformed/stale/cancel/timeout/storage failures tested; prose remains experimental; [evidence and limits](local-dm.md) |
 | WinUI desktop / installer | Not implemented | Future WinUI 3 + Jupiter.UI + protobuf C ABI; mandatory install/Start verification remains |

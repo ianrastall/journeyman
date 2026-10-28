@@ -1,6 +1,6 @@
 # Journeyman
 
-Offline party RPG for Windows. One player controls the party; a local model will run the DM, with a Rust core owning mechanics and campaign state.
+Offline party RPG for Windows. One player controls the party; a local model interprets intent and narrates the development scenario, with a Rust core owning mechanics and campaign state.
 
 Journeyman is the working implementation name adopted from Ian's suggestion on 28 October 2026, replacing the planning name Jordana. The [original handoff](../jordana/HANDOFF.md) remains unchanged as a source record. Its embedded suggested instructions are planning material; the current request is to begin implementation under the new name.
 
@@ -12,7 +12,9 @@ Commands validate actor, location, prerequisites, request ID and expected campai
 
 The second increment adds an optional training-sentinel encounter: initiative, turns, melee attacks, critical hits, HP and nonlethal knockout. Mara can cast Shield in a persisted reaction window before damage; the decision survives quit/resume, and retries cannot spend resources or deal damage twice. Combat uses a fixed five-square formation. [Rules evidence and limits](docs/combat-rules.md) distinguish checked procedures from fixture assumptions.
 
-This remains a partial handoff Stage 1. The prepared actors are development statistics, not verified level/class builds. General tactical movement, other spells, death saves, local inference and the Windows GUI are not implemented. No model or rulebook text is bundled.
+The third increment adds a real local DM adapter. Natural-language requests produce a core-owned action summary for player confirmation, a clarification or an unsupported explanation. Outcomes save before optional generated narration, which is stored separately and resumes without regenerating it. A pinned Qwen3-4B quantization and llama.cpp Vulkan runtime have been provisioned and exercised on Ian's GTX 1660 Ti. See [setup, measured results and limitations](docs/local-dm.md).
+
+This remains a partial handoff Stage 1 with a bounded inference proof. The prepared actors are development statistics, not verified level/class builds. General tactical movement, other spells, death saves, open-ended DM conversations and the Windows GUI are not implemented. No model weights or rulebook text are bundled in the repository.
 
 ## Run
 
@@ -48,9 +50,11 @@ An exact retry must keep the request ID, revision, actor and action. Different i
 
 For combat, enter the hall and type `challenge` (or `challenge vale tess oren mara` to choose PC initiative tie priority). Use `attack`, `pass` or `yield` on a PC turn; the CLI focuses the current character without choosing an action for them. At Mara's pending hit, use `shield` or `decline`. `party`, `look` and `history` remain available, and `quit` preserves the decision. After a knockout, `wait` advances one hour and wakes the party at 1 HP without restoring HP or slots. An ended encounter remains visible as a combat record. The sentinel can be challenged once and does not guard the stairs.
 
+For inference, start `./scripts/start-local-dm.ps1`, wait for `http://127.0.0.1:18081/health` to report ready, then add `--dm-endpoint http://127.0.0.1:18081/v1/chat/completions --dm-model journeyman-dm` to `play`. Enter `dm I ask Keeper Sen about the observatory.`, review the proposal and enter `confirm` or `cancel`. `story` reads saved prose; mechanical `history` remains separate. Stop the server with `./scripts/stop-local-dm.ps1`. Full provisioning and cancellation instructions are in [local-dm.md](docs/local-dm.md).
+
 ## Architecture and delivery
 
-`core/domain` owns gameplay, validation, persistence and projections. `core/cli` calls its public command API directly. `content/observatory.json` contains original scenario data; `content/sentinel.json` adds original encounter profiles and positions. SQLite schema 1 and `observatory-foundation-v1` remain supported, with an additive versioned encounter and backward-compatible optional save fields. Unknown versions are rejected without migration or overwrite.
+`core/domain` owns gameplay, validation, persistence and projections. `core/local-dm` maps constrained model replies to privately retained core commands; `core/cli` coordinates review, confirmation and optional narration. `content/observatory.json` contains original scenario data; `content/sentinel.json` adds original encounter profiles and positions. SQLite schema 1 and `observatory-foundation-v1` remain supported, with an additive versioned encounter, backward-compatible optional save fields and an optional receipt-linked narration table. Unknown versions are rejected without migration or overwrite.
 
 The planned desktop application follows Jupiter style standard 1.1: WinUI 3/C#, Jupiter.UI with build-time checks, and a narrow versioned protobuf C ABI over this core. The GUI release command must build an installer, bundle prerequisites, register an uninstaller and stable upgrade identity, preserve player data and register **Journeyman** in Start. Installation and Start launch verification are required before GUI delivery. There is no GUI or installed application yet.
 

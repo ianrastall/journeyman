@@ -73,6 +73,25 @@ pub enum Action {
     ReactShield { decision_id: String, cast: bool },
     WaitKnockouts,
 }
+impl Action {
+    /// Core-owned wording for reviewing a model's interpretation.
+    pub fn description(&self) -> String {
+        match self {
+            Self::Move { destination } => format!("Move the party to {destination}"),
+            Self::AskKeeper => "Ask Keeper Sen about the observatory".into(),
+            Self::Search => "Search the instrument hall".into(),
+            Self::Unlock => "Unlock the stair door with the party's key".into(),
+            Self::TakeChart => "Take the survey chart".into(),
+            Self::ReturnChart => "Return the survey chart to Keeper Sen".into(),
+            Self::Challenge { tie_order } => format!("Begin training combat; PC initiative ties use {}", tie_order.join(", ")),
+            Self::Attack { target } => format!("Make one melee attack against {target}"),
+            Self::PassTurn => "End this character's turn without attacking".into(),
+            Self::Yield => "Yield and end the training encounter".into(),
+            Self::ReactShield { cast, .. } => if *cast { "Cast Shield, spending a reaction and one spell slot" } else { "Decline Shield and resolve the pending attack" }.into(),
+            Self::WaitKnockouts => "Wait one hour for knocked-out party members to wake, without healing or restoring slots".into(),
+        }
+    }
+}
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Command {
@@ -97,6 +116,13 @@ pub struct Check {
     pub bonus: i32,
     pub target: i32,
     pub success: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Narration {
+    pub request_id: String,
+    pub revision: u64,
+    pub text: String,
 }
 
 // Never return this serialized save to a narrator or player-facing query.
@@ -344,6 +370,10 @@ impl State {
     }
 
     fn view(&self) -> View {
+        self.view_as(None)
+    }
+
+    fn view_as(&self, selected_actor: Option<&str>) -> View {
         let content = adventure();
         let mut location = content
             .locations
@@ -399,7 +429,7 @@ impl State {
                 },
             ]);
         }
-        let action_actor = self
+        let default_actor = self
             .combat
             .as_ref()
             .and_then(|c| c.required_actor())
@@ -412,6 +442,7 @@ impl State {
                     .map(|p| p.id.clone())
             })
             .unwrap_or_else(|| content.party[0].id.clone());
+        let action_actor = selected_actor.unwrap_or(&default_actor).to_string();
         // Use the same validation for affordances and submitted commands.
         actions.retain(|action| {
             self.clone()
@@ -515,6 +546,86 @@ impl Campaign {
         Ok(self.state()?.view())
     }
 
+    /// One consistent snapshot with a catalogue validated for the player's actor.
+    pub fn view_for(&self, actor: &str) -> Result<View> {
+        if !adventure().party.iter().any(|a| a.id == actor) {
+            return reject("Unknown party member.");
+        }
+        Ok(self.state()?.view_as(Some(actor)))
+    }
+
+    /// Generated prose is an optional annotation, never authoritative world state.
+    /// First successful text wins; retries cannot rewrite a committed annotation.
+    pub fn record_narration(&mut self, request_id: &str, text: &str) -> Result<Narration> {
+        if text.trim().is_empty()
+            || text.len() > 4096
+            || text
+                .chars()
+                .any(|c| c.is_control() && c != '\n' && c != '\t')
+        {
+            return reject("Narration must be 1 to 4096 bytes of plain text.");
+        }
+        let tx = self
+            .connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let revision: u64 = tx.query_row(
+            "SELECT revision FROM ledger WHERE request_id=?1",
+            [request_id],
+            |r| sql_revision(r, 0),
+        )?;
+        // Additive, created only on the first successful annotation write; old
+        // saves remain untouched on open and retain schema/version compatibility.
+        tx.execute_batch("CREATE TABLE IF NOT EXISTS narrations (request_id TEXT PRIMARY KEY REFERENCES ledger(request_id), text TEXT NOT NULL);")?;
+        tx.execute(
+            "INSERT OR IGNORE INTO narrations VALUES (?1,?2)",
+            params![request_id, text],
+        )?;
+        let stored: String = tx.query_row(
+            "SELECT text FROM narrations WHERE request_id=?1",
+            [request_id],
+            |r| r.get(0),
+        )?;
+        tx.commit()?;
+        Ok(Narration {
+            request_id: request_id.into(),
+            revision,
+            text: stored,
+        })
+    }
+
+    pub fn narrations(&self) -> Result<Vec<Narration>> {
+        let exists: bool = self.connection.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='narrations')",
+            [],
+            |r| r.get(0),
+        )?;
+        if !exists {
+            return Ok(Vec::new());
+        }
+        let mut statement = self.connection.prepare("SELECT n.request_id,l.revision,n.text FROM narrations n JOIN ledger l USING(request_id) ORDER BY l.revision")?;
+        Ok(statement
+            .query_map([], |r| {
+                Ok(Narration {
+                    request_id: r.get(0)?,
+                    revision: sql_revision(r, 1)?,
+                    text: r.get(2)?,
+                })
+            })?
+            .collect::<std::result::Result<Vec<_>, _>>()?)
+    }
+
+    pub fn narration(&self, request_id: &str) -> Result<Option<Narration>> {
+        let exists: bool = self.connection.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='narrations')",
+            [],
+            |r| r.get(0),
+        )?;
+        if !exists {
+            return Ok(None);
+        }
+        Ok(self.connection.query_row("SELECT n.request_id,l.revision,n.text FROM narrations n JOIN ledger l USING(request_id) WHERE n.request_id=?1",[request_id],|r|Ok(Narration {request_id:r.get(0)?,revision:sql_revision(r,1)?,text:r.get(2)?})).optional()?)
+    }
+
     /// State, RNG, receipt and journal commit together. Replay is checked before
     /// revision so a retry after a lost response works even after later actions.
     pub fn execute(&mut self, command: &Command) -> Result<Receipt> {
@@ -575,6 +686,17 @@ fn read_state(connection: &Connection) -> Result<State> {
     let state: State = serde_json::from_str(&json)?;
     state.validate()?;
     Ok(state)
+}
+
+fn sql_revision(row: &rusqlite::Row<'_>, index: usize) -> rusqlite::Result<u64> {
+    let value: i64 = row.get(index)?;
+    u64::try_from(value).map_err(|e| {
+        rusqlite::Error::FromSqlConversionFailure(
+            index,
+            rusqlite::types::Type::Integer,
+            Box::new(e),
+        )
+    })
 }
 
 #[cfg(test)]

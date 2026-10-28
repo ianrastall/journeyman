@@ -7,7 +7,7 @@ Run `./scripts/check.ps1` from the project root for formatting, locked tests, wa
 ## Automated evidence
 
 - `cargo fmt --all -- --check`: passed.
-- `cargo test --workspace --locked`: 29 tests passed (11 core unit/content tests, nine exploration campaign tests, six combat campaign tests, three CLI process tests).
+- `cargo test --workspace --locked`: 46 tests passed (11 core unit/content tests, nine exploration campaign tests, six combat campaign tests, four CLI process tests, nine DM contract tests and seven HTTP transport tests).
 - `cargo clippy --workspace --all-targets --locked -- -D warnings`: passed.
 - `cargo build --workspace --locked`: passed.
 
@@ -25,7 +25,7 @@ All 24 selected math examples match the supplied research JSON through a read-on
 
 ## Remaining acceptance work
 
-The CLI now includes an optional short combat and meaningful Shield interrupt. This remains a partial Stage 1 slice: legal prepared character builds, reusable tactical layouts/movement and broader procedures remain. Selected combat rules have primary-source evidence in [combat-rules.md](combat-rules.md); there is no full rules conformance claim. No inference latency or GUI interaction has been tested. No installer, Start Menu registration, upgrade or uninstall verification has been performed because the desktop shell has not been built.
+The CLI now includes an optional short combat, meaningful Shield interrupt and a bounded local-model adapter. This remains a partial Stage 1 slice: legal prepared character builds, reusable tactical layouts/movement and broader procedures remain. Selected combat rules have primary-source evidence in [combat-rules.md](combat-rules.md); there is no full rules conformance claim. Local inference has a measured fixture proof in [local-dm.md](local-dm.md). No GUI interaction, installer, Start Menu registration, upgrade or uninstall verification has been performed because the desktop shell has not been built.
 
 The eventual GUI milestone must include the Jupiter.UI style checks, actual installed offline playthrough, Start launch and campaign-preserving upgrade/uninstall.
 
@@ -37,4 +37,14 @@ Campaign tests save during a pending reaction, reopen, inject a failed ledger wr
 
 The new CLI process test starts training with an explicit PC tie order, quits, advances to a pending hit through the core, resumes in a separate interactive process and exercises both `shield` and `decline`, inspection and yielding. It verifies one resource spend at most and one damage application at most. The original noncombat CLI playthrough remains covered.
 
-Tests and development CLI use seeded RNG; these results do not select a production randomness policy, model or general combat rules implementation. Ended encounter statistics are retained as combat records, not a general clock-driven outside-combat effect simulation.
+Tests and development CLI use seeded RNG; these results do not select a production randomness policy, final shipping model or general combat rules implementation. Ended encounter statistics are retained as combat records, not a general clock-driven outside-combat effect simulation.
+
+## Local DM evidence
+
+The third increment adds 17 offline automated tests. Contract tests check read-only preparation/selection, player confirmation, exact replay after reopening, unknown/extra/malformed fields, prompt projection, stale revisions, actor-specific legal actions, matching narration snapshots, first-write annotation persistence and injected annotation failure after an already committed receipt. A pending Shield catalogue exposes only its two supported choices, retaining the real decision token privately.
+
+HTTP tests use actual loopback sockets to verify the outgoing schema/no-tool request, local endpoint restrictions, malformed/truncated/tool responses, multiple completions, oversized known-length/chunked bodies, redirects, bounded timeout and cancellation after a request has reached the mock service. A CLI process test reviews before committing, persists prose across a separate process and preserves the playable outcome when narration returns HTTP 503. These tests do not require running inference.
+
+The actual provisioned Qwen3-4B / llama.cpp service passed five interpretation probes and an eight-action CLI playthrough, with eight receipts and eight saved narrations. Total playthrough time was 15.558 seconds with the model already loaded. The repeat interpretation took 189 ms with prompt caching; this is a single fixture observation. Earlier runs exposed semantic errors and an ordered-grammar/prompt mismatch; the evidence and remaining prose defects are documented in [local-dm.md](local-dm.md), with the successful result in [local-dm-benchmark.json](local-dm-benchmark.json). No broad model accuracy or semantic narration guarantee is claimed.
+
+The start/stop helpers were exercised against the pinned runtime: start hidden, report healthy, verify executable identity and stop. The inference server was stopped after validation to release GPU memory; weights and runtime remain installed in their development locations.

@@ -1,5 +1,7 @@
 /target/
 /dist/
+/artifacts/
+/.tools/
 *.sqlite
 *.sqlite-journal
 *.sqlite-wal

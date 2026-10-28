@@ -22,21 +22,21 @@ SQLite with its bundled native runtime is selected for the initial store. Each c
 
 ## Environment and inference
 
-Observed Intel i7-10700 and 68,365,320,192 bytes physical RAM (about 63.7 GiB). Windows reports an NVIDIA GTX 1660 Ti plus Intel UHD 630. WMI's adapter-memory value is unreliable for actual VRAM sizing; do not select a model from that field. No GPU inference benchmark was performed.
+Initial audit: observed Intel i7-10700 and 68,365,320,192 bytes physical RAM (about 63.7 GiB). Windows reports an NVIDIA GTX 1660 Ti plus Intel UHD 630. WMI's adapter-memory value is unreliable for actual VRAM sizing; do not select a model from that field. The third increment subsequently verified 6,144 MiB with `nvidia-smi` and measured actual Vulkan inference; see [local-dm.md](local-dm.md).
 
 The default Rust resolves to 1.97.0, but 1.99.1 MSVC is already installed and responds successfully. Pin that installed toolchain for this workspace. Use the existing Jupiter package set for the initial core: rusqlite 0.40.2 with bundled SQLite, serde/serde_json, clap 4.6.7 and tempfile for tests; Cargo.lock records resolution. Checked the published crate documentation for [rusqlite 0.40.2](https://docs.rs/crate/rusqlite/0.40.2) and [clap 4.6.7](https://docs.rs/crate/clap/4.6.7). This is reuse of a compatible local baseline, not a claim that all packages are the latest.
 
 No `ollama` or `llama-server` command was found on PATH, no matching Ollama/llama/LM Studio process was observed and Ollama was absent from the two standard executable locations checked. This is a targeted check, not an exhaustive disk inventory.
 
-`D:/llm/models/ollama/manifests/registry.ollama.ai/library/qwen3-coder/30b` exists. It references a model layer of 18,556,688,736 bytes, digest `1194192cf2a187eb02722edcc3f77b11d21f537048ce04b67ccf8ba78863006a`. The layer is absent from that cache's blobs directory, which contains only config, license and parameter files (12,028 bytes total). This manifest is not evidence of an available model. No weights were downloaded and no inference service was started.
+`D:/llm/models/ollama/manifests/registry.ollama.ai/library/qwen3-coder/30b` exists. It references a model layer of 18,556,688,736 bytes, digest `1194192cf2a187eb02722edcc3f77b11d21f537048ce04b67ccf8ba78863006a`. The layer is absent from that cache's blobs directory, which contains only config, license and parameter files (12,028 bytes total). This manifest was not evidence of an available model. The third increment provisions separate Qwen3-4B weights, preserving that cache.
 
-Local model feasibility, structured output support and latency therefore remain unproven. Before Stage 2, verify actual VRAM/backend, choose a licensed model, measure structured intent and narration performance, and make provisioning explicit. Backend/model selection does not block core work.
+The initial inference audit was unproven; the third increment now establishes a bounded structured-output and latency baseline with explicit development provisioning. Broader model quality and shipping lifecycle decisions remain open.
 
 ## Decisions still open
 
 - Narrative/map balance and what campaign preparation the player can inspect.
 - First supported level, classes, combat procedure and a source-verified interrupt.
-- Model/backend, provisioning, managed process versus existing service, acceptable latency.
+- Final shipping model/backend, GUI provisioning, managed process versus existing service, acceptable latency.
 - Difficulty, death/reload behavior, advancement and campaign content boundaries.
 - Code/content licenses and sharing scope. Do not publish the project until these are settled.
 
@@ -52,4 +52,14 @@ The noncombat objective is unchanged. Training may be skipped or yielded; melee 
 
 Foundation saves/receipts remain readable through optional/defaulted fields in schema 1. The additive encounter has a separate content version, and opening an old save does not rewrite it. The previous binary cannot load new combat fields; downgrades are unsupported.
 
-Next: establish a measured local-model/backend choice and a bounded DM adapter using the existing command authority and visibility boundaries. Complete prepared character/source coverage and reusable map procedures as the playable slice grows, then deliver the installed WinUI/Jupiter.UI application. Model weights and distribution licenses remain unselected.
+The next increment establishes the measured adapter below. Complete prepared character/source coverage and reusable map procedures as the playable slice grows, then deliver the installed WinUI/Jupiter.UI application. Journeyman's distribution licenses remain unselected.
+
+## Local DM increment
+
+Ian confirmed no local model was available. Provisioned the publisher's Apache-2.0 Qwen3-4B Q4_K_M weights outside the repository and the official pinned llama.cpp b11669 Vulkan runtime under ignored development tools, verifying download hashes. This is a reversible candidate for the measured machine rather than a final shipping commitment. [Local DM documentation](local-dm.md) records paths, sources, hashes, startup/shutdown, latency, failed evaluations and remaining quality limits.
+
+The model interprets intent against a core-validated catalogue. It does not construct commands or effects, and every proposal waits for player confirmation. Narration occurs after the mechanical transaction, receives only the committed receipt and persists as an optional separate annotation. It is not future campaign fact or model context. Loopback-only transport has no cloud fallback, tool execution or redirect/proxy support. Cancellation, size limits and timeouts bound requests; direct commands continue without inference.
+
+Selected [reqwest 0.13.5](https://docs.rs/crate/reqwest/0.13.5), [Tokio 1.54.1](https://docs.rs/crate/tokio/1.54.1) and [tokio-util 0.7.20](https://docs.rs/crate/tokio-util/0.7.20) after checking published primary documentation. Reqwest uses HTTP/JSON without TLS features because this adapter accepts only loopback HTTP. The default test suite uses mock local sockets and never downloads weights.
+
+Next: extend evaluation beyond the tiny fixture and improve narrative quality, while completing legal prepared characters, reusable map procedures and the installed WinUI/Jupiter.UI slice. Do not mistake the local interpreter proof for a complete general-purpose DM.

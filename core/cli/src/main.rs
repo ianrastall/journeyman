@@ -1,8 +1,14 @@
 use clap::{Parser, Subcommand};
 use journeyman_core::{Action, Campaign, Command, combat::Event};
+use journeyman_local_dm::{
+    CancellationToken, CompletionRequest, Decision, DmError, PreparedIntent, Proposal,
+    narration_request, parse_narration,
+    transport::{Config, LocalClient},
+};
 use std::{
     io::{self, Write},
     path::PathBuf,
+    time::{Duration, Instant},
 };
 
 #[derive(Parser)]
@@ -24,20 +30,93 @@ enum Operation {
         seed: u64,
     },
     /// Play or resume the original observatory scenario.
-    Play { save: PathBuf },
+    Play {
+        save: PathBuf,
+        #[arg(long, requires = "dm_model")]
+        dm_endpoint: Option<String>,
+        #[arg(long, requires = "dm_endpoint")]
+        dm_model: Option<String>,
+        #[arg(long,default_value_t=45,value_parser=clap::value_parser!(u64).range(1..=120))]
+        dm_timeout_seconds: u64,
+    },
     /// Print the player-visible campaign state as JSON.
     Inspect { save: PathBuf },
     /// Print committed action receipts as JSON.
     History { save: PathBuf },
     /// Submit a JSON command from a file (request ID and revision required).
     Act { save: PathBuf, command: PathBuf },
+    /// Measure a local interpretation without applying an action.
+    DmProbe {
+        save: PathBuf,
+        #[arg(long)]
+        endpoint: String,
+        #[arg(long)]
+        model: String,
+        #[arg(long, default_value = "mara")]
+        actor: String,
+        #[arg(long)]
+        intent: String,
+        #[arg(long,default_value_t=45,value_parser=clap::value_parser!(u64).range(1..=120))]
+        timeout_seconds: u64,
+    },
 }
 
-fn play(mut campaign: Campaign) -> Result<(), Box<dyn std::error::Error>> {
+struct LocalDm {
+    client: LocalClient,
+    runtime: tokio::runtime::Runtime,
+}
+impl LocalDm {
+    fn new(
+        endpoint: String,
+        model: String,
+        seconds: u64,
+    ) -> Result<Self, Box<dyn std::error::Error>> {
+        let mut config = Config::new(endpoint, model);
+        config.timeout = Duration::from_secs(seconds);
+        Ok(Self {
+            client: LocalClient::new(config)?,
+            runtime: tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()?,
+        })
+    }
+    fn complete(&self, request: &CompletionRequest) -> journeyman_local_dm::Result<String> {
+        let cancel = CancellationToken::new();
+        self.runtime.block_on(async {
+            tokio::select! {
+                result=self.client.complete(request,&cancel)=>result,
+                signal=tokio::signal::ctrl_c()=> {
+                    cancel.cancel();
+                    match signal {Ok(())=>Err(DmError::Cancelled),Err(_)=>Err(DmError::Unavailable)}
+                }
+            }
+        })
+    }
+    fn narrate(
+        &self,
+        campaign: &mut Campaign,
+        receipt: &journeyman_core::Receipt,
+    ) -> Result<String, Box<dyn std::error::Error>> {
+        if let Some(n) = campaign.narration(&receipt.request_id)? {
+            return Ok(n.text);
+        }
+        let request = narration_request(receipt, &campaign.view()?)?;
+        let text = parse_narration(&self.complete(&request)?)?;
+        Ok(campaign.record_narration(&receipt.request_id, &text)?.text)
+    }
+}
+
+fn play(mut campaign: Campaign, dm: Option<LocalDm>) -> Result<(), Box<dyn std::error::Error>> {
     let mut actor = "mara".to_string();
+    let mut proposal: Option<Proposal> = None;
     println!(
         "Journeyman — development scenario\nType help for commands. Each accepted action is saved."
     );
+    if dm.is_some() {
+        println!(
+            "Local DM enabled. Use dm followed by your intent, then confirm or cancel the proposed action. Ctrl+C cancels an inference request."
+        );
+    }
     loop {
         let view = campaign.view()?;
         if view.combat.as_ref().is_some_and(|c| c.outcome.is_none()) {
@@ -98,12 +177,45 @@ fn play(mut campaign: Campaign) -> Result<(), Box<dyn std::error::Error>> {
         if io::stdin().read_line(&mut input)? == 0 {
             break;
         }
+        if let Some(intent) = input.trim().strip_prefix("dm ") {
+            proposal = None;
+            let Some(local) = &dm else {
+                println!("Start play with --dm-endpoint and --dm-model to use a local DM.");
+                continue;
+            };
+            let result = (|| {
+                let prepared = PreparedIntent::new(
+                    &campaign,
+                    &actor,
+                    intent,
+                    &format!("dm-cli-{}", view.revision + 1),
+                )?;
+                prepared.resolve(&local.complete(prepared.request())?)
+            })();
+            match result {
+                Ok(Decision::Propose(p)) => {
+                    println!(
+                        "Proposed action: {}. Type confirm to apply it or cancel to discard it.",
+                        p.summary()
+                    );
+                    proposal = Some(p);
+                }
+                Ok(Decision::Clarify(question)) => println!("DM clarification: {question}"),
+                Ok(Decision::Unsupported(reason)) => println!("Unsupported intent: {reason}"),
+                Err(error) => println!("{error}"),
+            }
+            continue;
+        }
         let words: Vec<_> = input.split_whitespace().collect();
+        let mut confirmed = None;
         let action = match words.as_slice() {
             ["quit"] | ["exit"] => break,
             ["help"] => {
                 println!(
                     "look | party | actor ID | go courtyard/hall/dome | ask | search | unlock | take | return | challenge [PC IDs in tie order] | attack | pass | yield | shield | decline | wait | journal | history | quit"
+                );
+                println!(
+                    "dm INTENT | confirm | cancel | story. DM interpretations require player confirmation; generated narration is saved separately from mechanical history."
                 );
                 println!("Objective: {}", view.objective);
                 println!(
@@ -133,6 +245,7 @@ fn play(mut campaign: Campaign) -> Result<(), Box<dyn std::error::Error>> {
             ["actor", id] => {
                 if view.party.iter().any(|a| a.id == *id) {
                     actor = id.to_string();
+                    proposal = None;
                 } else {
                     println!("Unknown party member. Use party to see IDs.");
                 }
@@ -147,6 +260,27 @@ fn play(mut campaign: Campaign) -> Result<(), Box<dyn std::error::Error>> {
             ["history"] => {
                 println!("{}", serde_json::to_string_pretty(&campaign.history()?)?);
                 continue;
+            }
+            ["story"] => {
+                for entry in campaign.narrations()? {
+                    println!("DM narration, revision {}: {}", entry.revision, entry.text);
+                }
+                continue;
+            }
+            ["cancel"] => {
+                proposal = None;
+                println!("Proposed action discarded.");
+                continue;
+            }
+            ["confirm"] => {
+                let Some(p) = proposal.take() else {
+                    println!("There is no proposed action to confirm.");
+                    continue;
+                };
+                let command = p.into_command();
+                let action = command.action.clone();
+                confirmed = Some(command);
+                action
             }
             ["go", destination] => Action::Move {
                 destination: destination.to_string(),
@@ -185,15 +319,16 @@ fn play(mut campaign: Campaign) -> Result<(), Box<dyn std::error::Error>> {
                 continue;
             }
         };
-        let command = Command {
+        proposal = None;
+        let command = confirmed.unwrap_or_else(|| Command {
             request_id: format!("cli-{}", view.revision + 1),
             expected_revision: view.revision,
             actor: actor.clone(),
             action,
-        };
+        });
         match campaign.execute(&command) {
             Ok(receipt) => {
-                if let Some(check) = receipt.roll {
+                if let Some(check) = &receipt.roll {
                     println!(
                         "d20 {} + {} against {}: {}",
                         check.die,
@@ -205,6 +340,14 @@ fn play(mut campaign: Campaign) -> Result<(), Box<dyn std::error::Error>> {
                 println!("{}", receipt.message);
                 for event in &receipt.combat_events {
                     print_event(event);
+                }
+                if let Some(local) = &dm {
+                    match local.narrate(&mut campaign, &receipt) {
+                        Ok(text) => println!("DM narration: {text}"),
+                        Err(error) => {
+                            println!("Outcome saved. Optional narration unavailable: {error}")
+                        }
+                    }
                 }
             }
             Err(error) => println!("Action rejected: {error}"),
@@ -270,7 +413,20 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 save.display()
             );
         }
-        Operation::Play { save } => play(Campaign::open(save)?)?,
+        Operation::Play {
+            save,
+            dm_endpoint,
+            dm_model,
+            dm_timeout_seconds,
+        } => {
+            let dm = match (dm_endpoint, dm_model) {
+                (Some(endpoint), Some(model)) => {
+                    Some(LocalDm::new(endpoint, model, dm_timeout_seconds)?)
+                }
+                _ => None,
+            };
+            play(Campaign::open(save)?, dm)?;
+        }
         Operation::Inspect { save } => println!(
             "{}",
             serde_json::to_string_pretty(&Campaign::open(save)?.view()?)?
@@ -284,6 +440,35 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             println!(
                 "{}",
                 serde_json::to_string_pretty(&Campaign::open(save)?.execute(&command)?)?
+            );
+        }
+        Operation::DmProbe {
+            save,
+            endpoint,
+            model,
+            actor,
+            intent,
+            timeout_seconds,
+        } => {
+            let campaign = Campaign::open(save)?;
+            let local = LocalDm::new(endpoint, model, timeout_seconds)?;
+            let prepared = PreparedIntent::new(&campaign, &actor, &intent, "probe-not-applied")?;
+            let started = Instant::now();
+            let decision = prepared.resolve(&local.complete(prepared.request())?)?;
+            let result = match decision {
+                Decision::Propose(p) => serde_json::json!({"kind":"propose","summary":p.summary()}),
+                Decision::Clarify(question) => {
+                    serde_json::json!({"kind":"clarify","question":question})
+                }
+                Decision::Unsupported(reason) => {
+                    serde_json::json!({"kind":"unsupported","reason":reason})
+                }
+            };
+            println!(
+                "{}",
+                serde_json::to_string_pretty(
+                    &serde_json::json!({"elapsed_ms":started.elapsed().as_millis(),"result":result,"applied":false})
+                )?
             );
         }
     }

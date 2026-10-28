@@ -11,8 +11,10 @@ path = "src/main.rs"
 
 [dependencies]
 journeyman-core.workspace = true
+journeyman-local-dm.workspace = true
 clap.workspace = true
 serde_json.workspace = true
+tokio.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
