@@ -1,0 +1,10 @@
+{
+  "id": "training-sentinel-v1",
+  "party": [
+    {"id":"mara","name":"Mara","max_hp":12,"armor_class":12,"dexterity":2,"attack_bonus":4,"damage_sides":6,"damage_bonus":2,"shield_slots":1,"x":0,"y":-1},
+    {"id":"oren","name":"Oren","max_hp":16,"armor_class":15,"dexterity":0,"attack_bonus":5,"damage_sides":8,"damage_bonus":3,"shield_slots":0,"x":1,"y":0},
+    {"id":"tess","name":"Tess","max_hp":13,"armor_class":14,"dexterity":3,"attack_bonus":5,"damage_sides":6,"damage_bonus":3,"shield_slots":0,"x":0,"y":1},
+    {"id":"vale","name":"Vale","max_hp":14,"armor_class":14,"dexterity":1,"attack_bonus":4,"damage_sides":6,"damage_bonus":2,"shield_slots":0,"x":-1,"y":0}
+  ],
+  "sentinel": {"id":"sentinel","name":"Training sentinel","max_hp":24,"armor_class":13,"dexterity":1,"attack_bonus":4,"damage_sides":6,"damage_bonus":2,"shield_slots":0,"x":0,"y":0}
+}

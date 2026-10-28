@@ -40,4 +40,16 @@ Local model feasibility, structured output support and latency therefore remain 
 - Difficulty, death/reload behavior, advancement and campaign content boundaries.
 - Code/content licenses and sharing scope. Do not publish the project until these are settled.
 
-Next implementation target: source-backed combat and one pending decision that can survive quit/resume, preserving the same transactional command API. Then add bounded local DM integration and the installed WinUI/Jupiter.UI slice. No full Stage 0 or Stage 1 completion is claimed while the listed gaps remain.
+The next increment implemented the bounded combat/Shield proof described below. No full Stage 0 or Stage 1 completion is claimed while the listed gaps remain.
+
+## Combat and persistent decision increment
+
+28 October 2026: implemented an optional training encounter with all four PCs and an original sentinel. Selected primary-book procedures and official online rules/errata were checked for initiative, attack rolls, damage, knockout and Shield. See [the detailed evidence and fixture boundaries](combat-rules.md). PC level/classes remain open; fixture statistics do not imply legal prepared character builds.
+
+Combat runs in fixed, explicitly recorded geometry. Player tie order and voluntary actions are inputs; the core owns enemy actions, rolls, resources and timing. The first interrupt is Shield after a hit but before damage. Its pending target, roll and turn are persisted. Spell slots, reaction use, HP and continuation commit together, with exactly-once replay and stale-choice rejection. Unconscious actors still have turn starts for effect expiry. The completed encounter remains a combat snapshot; a general exploration clock/effect scheduler remains future work.
+
+The noncombat objective is unchanged. Training may be skipped or yielded; melee knockout is used throughout, and an explicit one-hour wait after training wakes knocked-out PCs without healing or restoring spell slots. These are bounded encounter choices, not campaign death/difficulty decisions.
+
+Foundation saves/receipts remain readable through optional/defaulted fields in schema 1. The additive encounter has a separate content version, and opening an old save does not rewrite it. The previous binary cannot load new combat fields; downgrades are unsupported.
+
+Next: establish a measured local-model/backend choice and a bounded DM adapter using the existing command authority and visibility boundaries. Complete prepared character/source coverage and reusable map procedures as the playable slice grows, then deliver the installed WinUI/Jupiter.UI application. Model weights and distribution licenses remain unselected.

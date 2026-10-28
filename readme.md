@@ -10,7 +10,9 @@ The Rust core and development CLI run a small original observatory task: choose 
 
 Commands validate actor, location, prerequisites, request ID and expected campaign revision. SQLite commits campaign state, development RNG state, journal and receipt in one transaction. Retrying a committed request after reopening returns its original receipt. The player query exposes discoveries rather than the internal save.
 
-This is the first foundation increment, not the complete handoff Stage 1. Combat, interrupts, character classes, spells, tactical geometry, local inference and the Windows GUI are not implemented. The fixture's search procedure and prepared actors are explicit development campaign data, not verified fifth-edition character sheets. No model or rulebook content is bundled.
+The second increment adds an optional training-sentinel encounter: initiative, turns, melee attacks, critical hits, HP and nonlethal knockout. Mara can cast Shield in a persisted reaction window before damage; the decision survives quit/resume, and retries cannot spend resources or deal damage twice. Combat uses a fixed five-square formation. [Rules evidence and limits](docs/combat-rules.md) distinguish checked procedures from fixture assumptions.
+
+This remains a partial handoff Stage 1. The prepared actors are development statistics, not verified level/class builds. General tactical movement, other spells, death saves, local inference and the Windows GUI are not implemented. No model or rulebook text is bundled.
 
 ## Run
 
@@ -44,9 +46,11 @@ quit
 
 An exact retry must keep the request ID, revision, actor and action. Different intent requires a new request ID and a fresh revision. Internal saves contain future DM state and should not be passed to a model. The current history contains player-visible receipts only.
 
+For combat, enter the hall and type `challenge` (or `challenge vale tess oren mara` to choose PC initiative tie priority). Use `attack`, `pass` or `yield` on a PC turn; the CLI focuses the current character without choosing an action for them. At Mara's pending hit, use `shield` or `decline`. `party`, `look` and `history` remain available, and `quit` preserves the decision. After a knockout, `wait` advances one hour and wakes the party at 1 HP without restoring HP or slots. An ended encounter remains visible as a combat record. The sentinel can be challenged once and does not guard the stairs.
+
 ## Architecture and delivery
 
-`core/domain` owns gameplay, validation, persistence and projections. `core/cli` calls its public command API directly. `content/observatory.json` contains original scenario data with a version pinned in each save. SQLite schema 1 and content `observatory-foundation-v1` are the initial development formats; unknown versions are rejected without migration or overwrite.
+`core/domain` owns gameplay, validation, persistence and projections. `core/cli` calls its public command API directly. `content/observatory.json` contains original scenario data; `content/sentinel.json` adds original encounter profiles and positions. SQLite schema 1 and `observatory-foundation-v1` remain supported, with an additive versioned encounter and backward-compatible optional save fields. Unknown versions are rejected without migration or overwrite.
 
 The planned desktop application follows Jupiter style standard 1.1: WinUI 3/C#, Jupiter.UI with build-time checks, and a narrow versioned protobuf C ABI over this core. The GUI release command must build an installer, bundle prerequisites, register an uninstaller and stable upgrade identity, preserve player data and register **Journeyman** in Start. Installation and Start launch verification are required before GUI delivery. There is no GUI or installed application yet.
 

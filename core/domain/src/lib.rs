@@ -4,6 +4,9 @@ use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior, pa
 use serde::{Deserialize, Serialize};
 use std::{error::Error, fmt, fs::OpenOptions, path::Path, time::Duration};
 
+pub mod combat;
+mod dice;
+
 pub type Result<T> = std::result::Result<T, Fault>;
 
 #[derive(Debug)]
@@ -63,6 +66,12 @@ pub enum Action {
     Unlock,
     TakeChart,
     ReturnChart,
+    Challenge { tie_order: Vec<String> },
+    Attack { target: String },
+    PassTurn,
+    Yield,
+    ReactShield { decision_id: String, cast: bool },
+    WaitKnockouts,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -79,6 +88,8 @@ pub struct Receipt {
     pub actor: String,
     pub message: String,
     pub roll: Option<Check>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub combat_events: Vec<combat::Event>,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Check {
@@ -103,6 +114,10 @@ struct State {
     chart: bool,
     complete: bool,
     journal: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    combat: Option<combat::Combat>,
+    #[serde(default)]
+    waited_seconds: u64,
 }
 #[derive(Debug, Serialize)]
 pub struct View {
@@ -115,6 +130,9 @@ pub struct View {
     pub journal: Vec<String>,
     pub complete: bool,
     pub available_actions: Vec<Action>,
+    pub action_actor: String,
+    pub combat: Option<combat::CombatView>,
+    pub waited_seconds: u64,
 }
 
 impl State {
@@ -127,22 +145,19 @@ impl State {
         {
             return reject("Invalid campaign state.");
         }
+        if let Some(combat) = &self.combat {
+            combat.validate()?;
+            if combat.active() && (self.location != "hall" || self.complete) {
+                return reject("Active encounter is outside its supported location.");
+            }
+        }
         Ok(())
     }
 
     // SplitMix64, with rejection sampling to avoid modulo bias. Persisted for
     // reproducible development sessions; not a production randomness contract.
     fn d20(&mut self) -> u32 {
-        loop {
-            self.rng = self.rng.wrapping_add(0x9e3779b97f4a7c15);
-            let mut n = self.rng;
-            n = (n ^ (n >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
-            n = (n ^ (n >> 27)).wrapping_mul(0x94d049bb133111eb);
-            n ^= n >> 31;
-            if n >= 16 {
-                return (n % 20 + 1) as u32;
-            }
-        }
+        dice::roll(&mut self.rng, 20)
     }
 
     fn apply(&mut self, command: &Command) -> Result<Receipt> {
@@ -152,96 +167,164 @@ impl State {
             .iter()
             .find(|a| a.id == command.actor)
             .ok_or_else(|| Fault("Unknown party member.".into()))?;
-        if self.complete {
+        if self.complete && !matches!(command.action, Action::WaitKnockouts) {
             return reject("This scenario is complete.");
         }
         let mut roll = None;
-        let message = match &command.action {
-            Action::Move { destination } => {
-                let room = content
-                    .locations
-                    .iter()
-                    .find(|l| l.id == self.location)
-                    .unwrap();
-                if !room.exits.contains(destination) {
-                    return reject("There is no route to that location.");
-                }
-                if destination == "dome" && !self.unlocked {
-                    return reject("The stair door is locked.");
-                }
-                self.location = destination.clone();
+        let mut combat_events = Vec::new();
+        let message = if let Some(combat) = self.combat.as_mut().filter(|c| c.active()) {
+            combat.apply(
+                &command.actor,
+                &command.action,
+                &mut self.rng,
+                &mut combat_events,
+            )?;
+            let status = combat.view();
+            if let Some(p) = status.pending {
                 format!(
-                    "The party enters {}.",
-                    content
-                        .locations
-                        .iter()
-                        .find(|l| &l.id == destination)
-                        .unwrap()
-                        .name
+                    "The sentinel hits {}; awaiting that character's Shield decision before damage.",
+                    p.target
+                )
+            } else if let Some(outcome) = status.outcome {
+                format!("Training encounter ended: {outcome:?}.")
+            } else {
+                format!(
+                    "Training round {}, turn {}: {} acts next. See mechanical history for rolls and damage.",
+                    status.round,
+                    status.turn,
+                    status.current_actor.unwrap()
                 )
             }
-            Action::AskKeeper => {
-                if self.location != "courtyard" {
-                    return reject("Keeper Sen is in the courtyard.");
-                }
-                if self.key {
-                    return reject("The party already has a stair key.");
-                }
-                self.key = true;
-                "Sen offers a stair key: 'The chart is in the dome. Bring it here if you find it.'"
-                    .into()
+        } else if matches!(command.action, Action::WaitKnockouts) {
+            self.combat
+                .as_mut()
+                .ok_or_else(|| Fault("No training encounter to recover from.".into()))?
+                .rest_knockouts(&mut combat_events)?;
+            self.waited_seconds = self
+                .waited_seconds
+                .checked_add(3600)
+                .ok_or_else(|| Fault("Campaign time limit reached.".into()))?;
+            "One quiet hour passes. Knocked-out party members wake at 1 HP; no HP or spell slots are restored.".into()
+        } else {
+            if self
+                .combat
+                .as_ref()
+                .is_some_and(|c| !c.conscious(&command.actor))
+            {
+                return reject(
+                    "That character is unconscious. Choose another conscious member or wait after combat.",
+                );
             }
-            Action::Search => {
-                if self.location != "hall" {
-                    return reject(
-                        "Only the instrument hall has a search procedure in this slice.",
-                    );
+            match &command.action {
+                Action::Challenge { tie_order } => {
+                    if self.location != "hall" || self.combat.is_some() {
+                        return reject(
+                            "The training sentinel can be challenged once, in the instrument hall.",
+                        );
+                    }
+                    self.combat = Some(combat::Combat::start(
+                        &mut self.rng,
+                        tie_order,
+                        &mut combat_events,
+                    )?);
+                    "The party challenges the training sentinel. All melee attacks in this encounter use knockout; yielding is allowed on a PC turn.".into()
                 }
-                if self.searched {
-                    return reject("The instrument hall has already been searched.");
+                Action::Attack { .. }
+                | Action::PassTurn
+                | Action::Yield
+                | Action::ReactShield { .. } => {
+                    return reject("There is no active training encounter.");
                 }
-                if self.key {
-                    return reject("The party already has a stair key.");
+                Action::WaitKnockouts => unreachable!(),
+                Action::Move { destination } => {
+                    let room = content
+                        .locations
+                        .iter()
+                        .find(|l| l.id == self.location)
+                        .unwrap();
+                    if !room.exits.contains(destination) {
+                        return reject("There is no route to that location.");
+                    }
+                    if destination == "dome" && !self.unlocked {
+                        return reject("The stair door is locked.");
+                    }
+                    self.location = destination.clone();
+                    format!(
+                        "The party enters {}.",
+                        content
+                            .locations
+                            .iter()
+                            .find(|l| &l.id == destination)
+                            .unwrap()
+                            .name
+                    )
                 }
-                let die = self.d20();
-                let success = die as i32 + actor.search_bonus >= 12;
-                roll = Some(Check {
-                    die,
-                    bonus: actor.search_bonus,
-                    target: 12,
-                    success,
-                });
-                self.searched = true;
-                if success {
+                Action::AskKeeper => {
+                    if self.location != "courtyard" {
+                        return reject("Keeper Sen is in the courtyard.");
+                    }
+                    if self.key {
+                        return reject("The party already has a stair key.");
+                    }
                     self.key = true;
-                    "A spare stair key is found beneath a loose instrument tray.".into()
-                } else {
-                    "The search finds no key. Keeper Sen remains available in the courtyard.".into()
+                    "Sen offers a stair key: 'The chart is in the dome. Bring it here if you find it.'"
+                    .into()
                 }
-            }
-            Action::Unlock => {
-                if self.location != "hall" || !self.key || self.unlocked {
-                    return reject(
-                        "Unlock requires a stair key and a locked door in the instrument hall.",
-                    );
+                Action::Search => {
+                    if self.location != "hall" {
+                        return reject(
+                            "Only the instrument hall has a search procedure in this slice.",
+                        );
+                    }
+                    if self.searched {
+                        return reject("The instrument hall has already been searched.");
+                    }
+                    if self.key {
+                        return reject("The party already has a stair key.");
+                    }
+                    let die = self.d20();
+                    let success = die as i32 + actor.search_bonus >= 12;
+                    roll = Some(Check {
+                        die,
+                        bonus: actor.search_bonus,
+                        target: 12,
+                        success,
+                    });
+                    self.searched = true;
+                    if success {
+                        self.key = true;
+                        "A spare stair key is found beneath a loose instrument tray.".into()
+                    } else {
+                        "The search finds no key. Keeper Sen remains available in the courtyard."
+                            .into()
+                    }
                 }
-                self.unlocked = true;
-                "The stair door is unlocked; the key is retained.".into()
-            }
-            Action::TakeChart => {
-                if self.location != "dome" || self.chart {
-                    return reject("There is no chart to take here.");
+                Action::Unlock => {
+                    if self.location != "hall" || !self.key || self.unlocked {
+                        return reject(
+                            "Unlock requires a stair key and a locked door in the instrument hall.",
+                        );
+                    }
+                    self.unlocked = true;
+                    "The stair door is unlocked; the key is retained.".into()
                 }
-                self.chart = true;
-                "The survey chart is added to the party inventory.".into()
-            }
-            Action::ReturnChart => {
-                if self.location != "courtyard" || !self.chart {
-                    return reject("Return requires the chart and Keeper Sen in the courtyard.");
+                Action::TakeChart => {
+                    if self.location != "dome" || self.chart {
+                        return reject("There is no chart to take here.");
+                    }
+                    self.chart = true;
+                    "The survey chart is added to the party inventory.".into()
                 }
-                self.chart = false;
-                self.complete = true;
-                "Sen receives the survey chart. The observatory task is complete.".into()
+                Action::ReturnChart => {
+                    if self.location != "courtyard" || !self.chart {
+                        return reject(
+                            "Return requires the chart and Keeper Sen in the courtyard.",
+                        );
+                    }
+                    self.chart = false;
+                    self.complete = true;
+                    "Sen receives the survey chart. The observatory task is complete.".into()
+                }
             }
         };
         self.revision = self
@@ -256,6 +339,7 @@ impl State {
             actor: command.actor.clone(),
             message,
             roll,
+            combat_events,
         })
     }
 
@@ -269,6 +353,11 @@ impl State {
             .clone();
         if self.location == "hall" && self.unlocked {
             location.description = "Dust covers abandoned instruments. The stair door is unlocked; stairs lead to the dome and the courtyard lies behind you.".into();
+        }
+        if self.location == "hall" && self.combat.is_none() {
+            location.description.push_str(
+                " A dormant training sentinel can be challenged; it does not guard the stairs.",
+            );
         }
         if self.location == "dome" && self.chart {
             location.description =
@@ -287,14 +376,49 @@ impl State {
             Action::Unlock,
             Action::TakeChart,
             Action::ReturnChart,
+            Action::Challenge {
+                tie_order: content.party.iter().map(|p| p.id.clone()).collect(),
+            },
+            Action::Attack {
+                target: "sentinel".into(),
+            },
+            Action::PassTurn,
+            Action::Yield,
+            Action::WaitKnockouts,
         ]);
+        let combat_view = self.combat.as_ref().map(|c| c.view());
+        if let Some(p) = combat_view.as_ref().and_then(|c| c.pending.as_ref()) {
+            actions.extend([
+                Action::ReactShield {
+                    decision_id: p.decision_id.clone(),
+                    cast: true,
+                },
+                Action::ReactShield {
+                    decision_id: p.decision_id.clone(),
+                    cast: false,
+                },
+            ]);
+        }
+        let action_actor = self
+            .combat
+            .as_ref()
+            .and_then(|c| c.required_actor())
+            .map(str::to_string)
+            .or_else(|| {
+                content
+                    .party
+                    .iter()
+                    .find(|p| self.combat.as_ref().is_none_or(|c| c.conscious(&p.id)))
+                    .map(|p| p.id.clone())
+            })
+            .unwrap_or_else(|| content.party[0].id.clone());
         // Use the same validation for affordances and submitted commands.
         actions.retain(|action| {
             self.clone()
                 .apply(&Command {
                     request_id: "projection".into(),
                     expected_revision: self.revision,
-                    actor: content.party[0].id.clone(),
+                    actor: action_actor.clone(),
                     action: action.clone(),
                 })
                 .is_ok()
@@ -316,6 +440,9 @@ impl State {
             journal: self.journal.clone(),
             complete: self.complete,
             available_actions: actions,
+            action_actor,
+            combat: combat_view,
+            waited_seconds: self.waited_seconds,
         }
     }
 }
@@ -355,6 +482,8 @@ impl Campaign {
             chart: false,
             complete: false,
             journal: Vec::new(),
+            combat: None,
+            waited_seconds: 0,
         };
         tx.execute(
             "INSERT INTO campaign VALUES (1, ?1)",

@@ -7,7 +7,7 @@ Run `./scripts/check.ps1` from the project root for formatting, locked tests, wa
 ## Automated evidence
 
 - `cargo fmt --all -- --check`: passed.
-- `cargo test --workspace --locked`: 12 tests passed (one content test, nine campaign tests, two CLI process tests).
+- `cargo test --workspace --locked`: 29 tests passed (11 core unit/content tests, nine exploration campaign tests, six combat campaign tests, three CLI process tests).
 - `cargo clippy --workspace --all-targets --locked -- -D warnings`: passed.
 - `cargo build --workspace --locked`: passed.
 
@@ -25,6 +25,16 @@ All 24 selected math examples match the supplied research JSON through a read-on
 
 ## Remaining acceptance work
 
-The noncombat foundation runs without a model, but it is not the full Stage 1 adventure: combat, a meaningful interrupt, character rules and tactical maps remain. No direct primary-rule conformance claim is made. No inference latency or GUI interaction has been tested. No installer, Start Menu registration, upgrade or uninstall verification has been performed because the desktop shell has not been built.
+The CLI now includes an optional short combat and meaningful Shield interrupt. This remains a partial Stage 1 slice: legal prepared character builds, reusable tactical layouts/movement and broader procedures remain. Selected combat rules have primary-source evidence in [combat-rules.md](combat-rules.md); there is no full rules conformance claim. No inference latency or GUI interaction has been tested. No installer, Start Menu registration, upgrade or uninstall verification has been performed because the desktop shell has not been built.
 
-The next persistence proof must exercise a pending decision across save/resume and enforce exactly-once resource/damage effects. The eventual GUI milestone must include the Jupiter.UI style checks, actual installed offline playthrough, Start launch and campaign-preserving upgrade/uninstall.
+The eventual GUI milestone must include the Jupiter.UI style checks, actual installed offline playthrough, Start launch and campaign-preserving upgrade/uninstall.
+
+## Combat and interrupt evidence
+
+The second increment adds 17 tests. Unit tests check natural 1/20, meeting AC, Shield's increased AC, critical dice without doubled modifiers, declining without spending resources, a strong hit surviving Shield, no prompt on a miss/spent slot, player-supplied initiative ties, fixed geometry and references, knockout at 1 HP, and effect expiration when an unconscious actor's turn starts.
+
+Campaign tests save during a pending reaction, reopen, inject a failed ledger write, resolve, reopen again and retry the exact command. State, RNG continuation, slots, reaction spending, HP and receipt history remain consistent. Wrong actors, expired decision tokens, exploration during a pending hit, wrong-turn attacks and a competing response from a second connection are rejected. A full fight reaches victory and the original chart objective can then finish. Passing throughout reaches defeat; an idempotent one-hour wait wakes the party without HP/slot recovery. Removing the additive fields reproduces the prior save shape and verifies read-only reopening plus old receipt replay.
+
+The new CLI process test starts training with an explicit PC tie order, quits, advances to a pending hit through the core, resumes in a separate interactive process and exercises both `shield` and `decline`, inspection and yielding. It verifies one resource spend at most and one damage application at most. The original noncombat CLI playthrough remains covered.
+
+Tests and development CLI use seeded RNG; these results do not select a production randomness policy, model or general combat rules implementation. Ended encounter statistics are retained as combat records, not a general clock-driven outside-combat effect simulation.
