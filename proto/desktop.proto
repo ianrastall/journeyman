@@ -1,0 +1,46 @@
+syntax = "proto3";
+package journeyman.desktop;
+option csharp_namespace = "Journeyman.Protocol";
+
+// Schema 1. Never reuse field numbers. Unknown fields are ignored; unknown operations fail.
+message Request {
+  string request_id = 1;
+  uint32 schema_version = 2;
+  enum Operation { UNSPECIFIED = 0; CREATE = 1; QUERY = 2; EXECUTE = 3; INTERPRET = 4; CONFIRM = 5; NARRATE = 6; DISCARD = 7; }
+  Operation operation = 3;
+  string path = 4;
+  string actor = 5;
+  uint64 revision = 6;
+  string action_id = 7;
+  uint64 seed = 8;
+  string intent = 9;
+  string endpoint = 10;
+  string model = 11;
+  string receipt_id = 12;
+}
+message Response {
+  string request_id = 1;
+  string error = 2;
+  Snapshot snapshot = 3;
+  string proposal = 4;
+  string clarification = 5;
+  string unsupported = 6;
+  string committed_receipt_id = 7;
+}
+message Snapshot {
+  uint64 revision = 1;
+  string actor = 2;
+  string location = 3;
+  string description = 4;
+  string objective = 5;
+  bool complete = 6;
+  repeated PartyMember party = 7;
+  repeated string inventory = 8;
+  repeated LegalAction actions = 9;
+  repeated JournalEntry journal = 10;
+  string combat = 11;
+  string pending = 12;
+}
+message PartyMember { string id = 1; string name = 2; string detail = 3; }
+message LegalAction { string id = 1; string description = 2; }
+message JournalEntry { uint64 revision = 1; string mechanical = 2; string narration = 3; }

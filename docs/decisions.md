@@ -35,7 +35,7 @@ The initial inference audit was unproven; the third increment now establishes a 
 ## Decisions still open
 
 - Narrative/map balance and what campaign preparation the player can inspect.
-- First supported level, classes, combat procedure and a source-verified interrupt.
+- First supported level/classes and legal prepared character builds; broader combat procedures beyond the checked training/Shield fixture.
 - Final shipping model/backend, GUI provisioning, managed process versus existing service, acceptable latency.
 - Difficulty, death/reload behavior, advancement and campaign content boundaries.
 - Code/content licenses and sharing scope. Do not publish the project until these are settled.
@@ -62,4 +62,10 @@ The model interprets intent against a core-validated catalogue. It does not cons
 
 Selected [reqwest 0.13.5](https://docs.rs/crate/reqwest/0.13.5), [Tokio 1.54.1](https://docs.rs/crate/tokio/1.54.1) and [tokio-util 0.7.20](https://docs.rs/crate/tokio-util/0.7.20) after checking published primary documentation. Reqwest uses HTTP/JSON without TLS features because this adapter accepts only loopback HTTP. The default test suite uses mock local sockets and never downloads weights.
 
-Next: extend evaluation beyond the tiny fixture and improve narrative quality, while completing legal prepared characters, reusable map procedures and the installed WinUI/Jupiter.UI slice. Do not mistake the local interpreter proof for a complete general-purpose DM.
+The following increment delivers the installed shell. Continue evaluating beyond the tiny fixture and improve narrative quality while completing legal prepared characters and reusable map procedures. Do not mistake the local interpreter proof for a complete general-purpose DM.
+
+## First installed desktop slice
+
+28 October 2026: implemented WinUI 3/C# with shared Jupiter.UI and the existing Rust authority behind a generated protobuf C ABI. The first workspace presents the current original scenario, party selection, core-validated actions, mechanical record and optional local-model proposal/narration flow. It uses a single-campaign document layout with a right inspector; no new game rules, tactical map or decorative imagery is implied.
+
+Ship the bounded playable core now as a per-user Windows installer rather than waiting for full rules coverage. `build.ps1` is the normal release entry and produces the installer after Rust, managed/native and style checks. It bundles runtime prerequisites, registers Journeyman in Start and installs a registered uninstaller with a stable upgrade identity. Settings and player campaigns are separate from binaries and survive update/uninstall/reinstall, verified by hashes. This is private local delivery; no code/content license or external publication was selected. [Desktop details](desktop.md) document ABI ownership, lifecycle, platform scope and remaining work.

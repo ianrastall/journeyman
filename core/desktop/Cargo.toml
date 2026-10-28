@@ -1,0 +1,23 @@
+[package]
+name = "journeyman-desktop"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lib]
+name = "journeyman_desktop"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+journeyman-core.workspace = true
+journeyman-local-dm.workspace = true
+prost.workspace = true
+tokio.workspace = true
+
+[build-dependencies]
+prost-build.workspace = true
+protox.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

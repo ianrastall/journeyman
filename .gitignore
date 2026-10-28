@@ -2,6 +2,8 @@
 /dist/
 /artifacts/
 /.tools/
+**/bin/
+**/obj/
 *.sqlite
 *.sqlite-journal
 *.sqlite-wal

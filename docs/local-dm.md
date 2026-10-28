@@ -74,4 +74,6 @@ The successful run took 15.558 seconds for eight interpretation/confirmation/nar
 
 Earlier runs exposed wrong legal proposals on unsupported requests and invented quest completion in narration. Explicit response examples and receipt-only narration improved the observed run. Its eight narrations were manually reviewed: they followed the event sequence, but several awkwardly attributed engine messages to Mara, and key ownership wording was imprecise. Prose is still experimental. There is no semantic verifier proving every generated statement true; generated prose never becomes authoritative world state or input to future mechanical decisions.
 
-Still absent: open-ended NPC conversation, authored-versus-generated campaign fact management, broader model evaluation, streaming, speech, general character/rules coverage, managed GUI provisioning, WinUI shell and installed application delivery.
+The subsequent increment delivers the [installed WinUI shell](desktop.md), using this adapter through the generated protobuf bridge. Its Settings can connect to this separately started service; it does not yet manage GPU runtime/model provisioning.
+
+Still absent: open-ended NPC conversation, authored-versus-generated campaign fact management, broader model evaluation, streaming, speech, general character/rules coverage and managed GUI inference provisioning.

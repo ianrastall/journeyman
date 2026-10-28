@@ -7,7 +7,7 @@ Run `./scripts/check.ps1` from the project root for formatting, locked tests, wa
 ## Automated evidence
 
 - `cargo fmt --all -- --check`: passed.
-- `cargo test --workspace --locked`: 46 tests passed (11 core unit/content tests, nine exploration campaign tests, six combat campaign tests, four CLI process tests, nine DM contract tests and seven HTTP transport tests).
+- `cargo test --workspace --locked`: 49 tests passed (11 core unit/content tests, nine exploration campaign tests, six combat campaign tests, four CLI process tests, nine DM contract tests, seven HTTP transport tests and three desktop/ABI contract tests).
 - `cargo clippy --workspace --all-targets --locked -- -D warnings`: passed.
 - `cargo build --workspace --locked`: passed.
 
@@ -25,9 +25,9 @@ All 24 selected math examples match the supplied research JSON through a read-on
 
 ## Remaining acceptance work
 
-The CLI now includes an optional short combat, meaningful Shield interrupt and a bounded local-model adapter. This remains a partial Stage 1 slice: legal prepared character builds, reusable tactical layouts/movement and broader procedures remain. Selected combat rules have primary-source evidence in [combat-rules.md](combat-rules.md); there is no full rules conformance claim. Local inference has a measured fixture proof in [local-dm.md](local-dm.md). No GUI interaction, installer, Start Menu registration, upgrade or uninstall verification has been performed because the desktop shell has not been built.
+The scenario now includes an optional short combat, meaningful Shield interrupt, bounded local-model adapter and installed desktop shell. This remains a partial Stage 1 slice: legal prepared character builds, reusable tactical layouts/movement and broader procedures remain. Selected combat rules have primary-source evidence in [combat-rules.md](combat-rules.md); there is no full rules conformance claim. Local inference has a measured fixture proof in [local-dm.md](local-dm.md). Desktop evidence is recorded below; broad GUI acceptance and cross-machine testing remain future work.
 
-The eventual GUI milestone must include the Jupiter.UI style checks, actual installed offline playthrough, Start launch and campaign-preserving upgrade/uninstall.
+Further desktop milestones retain the Jupiter.UI style checks and installed playthrough/Start/data-preservation checks as release requirements. The first slice's evidence appears below.
 
 ## Combat and interrupt evidence
 
@@ -48,3 +48,15 @@ HTTP tests use actual loopback sockets to verify the outgoing schema/no-tool req
 The actual provisioned Qwen3-4B / llama.cpp service passed five interpretation probes and an eight-action CLI playthrough, with eight receipts and eight saved narrations. Total playthrough time was 15.558 seconds with the model already loaded. The repeat interpretation took 189 ms with prompt caching; this is a single fixture observation. Earlier runs exposed semantic errors and an ordered-grammar/prompt mismatch; the evidence and remaining prose defects are documented in [local-dm.md](local-dm.md), with the successful result in [local-dm-benchmark.json](local-dm-benchmark.json). No broad model accuracy or semantic narration guarantee is claimed.
 
 The start/stop helpers were exercised against the pinned runtime: start hidden, report healthy, verify executable identity and stop. The inference server was stopped after validation to release GPU memory; weights and runtime remain installed in their development locations.
+
+## Installed desktop evidence
+
+The fourth increment adds three Rust desktop/ABI tests and an actual C# interop executable. Rust tests exercise all eight actions through typed desktop requests, independent-session resume, stale catalogue rejection, creation refusing overwrite, unknown operations/schema versions, failed inference preserving save bytes, native ABI version, malformed bytes, null output initialization, response ID echo and result allocation/free. The managed executable traverses the real LibraryImport/SafeHandle/protobuf boundary for the same full adventure and reopens all eight receipts through a new native session.
+
+`./build.ps1` passed the full Rust check, managed/native proof, WinUI build with Jupiter style checking in Error mode, self-contained publish and Inno Setup compilation. The WinUI build reported zero warnings and zero errors. The package includes compiled XAML, resource indexes, native core, .NET 10.0.13 runtime, Windows App SDK and app-local Microsoft VC runtime DLLs. NuGet lock-mode restore and the managed/native proof were also checked after aligning all projects to the win-x64 RID.
+
+Installed 0.2.0 per user on Ian's Windows 11 Pro build 26300. Verified the uninstaller registration and `Get-StartApps` entry `Journeyman / Jupiter.Journeyman`, resolved the Start shortcut to the installed executable, and launched that shortcut. On-screen checks used the computer-use skill: create a campaign, inspect party/inventory/actions, request a live local-model proposal, verify zero ledger rows before confirmation, confirm the keeper action and save its narration, perform direct movement, close and resume both outcomes/prose after reinstall. The title omits the generated filename identifier; empty combat regions are collapsed. Shared appearance controls were inspected and Settings sizing was corrected for the owner's display/DPI.
+
+A same-version installed update, uninstall and reinstall each preserved exact SHA-256 hashes of the settings file and the two-receipt/two-narration campaign. Backup and verification evidence remain under ignored `artifacts/desktop-preservation*`. This proves the current installer lifecycle; an actual future-version upgrade and a clean-machine dependency run have not been tested. The fixed AppId and separate player-data directory define the future upgrade path. See [desktop.md](desktop.md).
+
+The final installed executable, managed assemblies, Rust DLL, compiled main-window XAML and VC runtime were checked against the final publish output by SHA-256. Installer SHA-256: `EF59DAA83746EFB73D94F81E149D992212C0AB05D9E85455EA713CFF5C48DE1A`. The current local DM service was restarted for the desktop live proof; it is an external development process, not an installed app service. No app-specific content palette was introduced; shared Jupiter theme controls were inspected, but a full live contrast-theme acceptance run was not performed.

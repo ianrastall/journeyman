@@ -14,9 +14,13 @@ The second increment adds an optional training-sentinel encounter: initiative, t
 
 The third increment adds a real local DM adapter. Natural-language requests produce a core-owned action summary for player confirmation, a clarification or an unsupported explanation. Outcomes save before optional generated narration, which is stored separately and resumes without regenerating it. A pinned Qwen3-4B quantization and llama.cpp Vulkan runtime have been provisioned and exercised on Ian's GTX 1660 Ti. See [setup, measured results and limitations](docs/local-dm.md).
 
-This remains a partial handoff Stage 1 with a bounded inference proof. The prepared actors are development statistics, not verified level/class builds. General tactical movement, other spells, death saves, open-ended DM conversations and the Windows GUI are not implemented. No model weights or rulebook text are bundled in the repository.
+The fourth increment delivers the first installed WinUI 3 desktop slice. Launch **Journeyman** from Start to create or reopen a campaign, select characters and legal actions, inspect the saved record, and review local-model proposals. The shell uses shared Jupiter.UI, a generated protobuf bridge and the same Rust command authority. [Desktop setup and architecture](docs/desktop.md).
 
-## Run
+This remains a partial handoff Stage 1 with a bounded inference proof. The prepared actors are development statistics, not verified level/class builds. General tactical movement, other spells, death saves and open-ended DM conversations are not implemented. No model weights or rulebook text are bundled in the repository.
+
+## Run and build
+
+The installed application is available as **Journeyman** in Windows Start. The normal release command, `./build.ps1`, checks the core and managed bridge and produces a self-contained Windows installer under `artifacts/installer/`. Campaigns and settings are stored separately and preserved during uninstall. The CLI remains a development/testing front end:
 
 From `D:/jupiter/journeyman` with the installed Rust 1.99.1 MSVC toolchain:
 
@@ -56,6 +60,6 @@ For inference, start `./scripts/start-local-dm.ps1`, wait for `http://127.0.0.1:
 
 `core/domain` owns gameplay, validation, persistence and projections. `core/local-dm` maps constrained model replies to privately retained core commands; `core/cli` coordinates review, confirmation and optional narration. `content/observatory.json` contains original scenario data; `content/sentinel.json` adds original encounter profiles and positions. SQLite schema 1 and `observatory-foundation-v1` remain supported, with an additive versioned encounter, backward-compatible optional save fields and an optional receipt-linked narration table. Unknown versions are rejected without migration or overwrite.
 
-The planned desktop application follows Jupiter style standard 1.1: WinUI 3/C#, Jupiter.UI with build-time checks, and a narrow versioned protobuf C ABI over this core. The GUI release command must build an installer, bundle prerequisites, register an uninstaller and stable upgrade identity, preserve player data and register **Journeyman** in Start. Installation and Start launch verification are required before GUI delivery. There is no GUI or installed application yet.
+The desktop application follows Jupiter style standard 1.1: WinUI 3/C#, Jupiter.UI with build-time checks and a narrow versioned protobuf C ABI over this core. `core/desktop` implements that facade; `apps/Journeyman.Interop` owns managed native handles and serialized background calls; `apps/Journeyman` owns presentation. The normal release command builds an installer, bundles prerequisites, registers an uninstaller and stable upgrade identity, preserves player data and registers **Journeyman** in Start. See [desktop delivery and validation](docs/desktop.md) and [validation](docs/validation.md).
 
 See [decisions and source audit](docs/decisions.md), [coverage](docs/coverage.md) and [validation](docs/validation.md). No code or content distribution license has been chosen; this private implementation does not select one implicitly.
