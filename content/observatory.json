@@ -1,0 +1,16 @@
+{
+  "id": "observatory-foundation-v1",
+  "title": "The Quiet Observatory",
+  "objective": "Recover the survey chart from the dome and return it to Keeper Sen in the courtyard.",
+  "locations": [
+    {"id":"courtyard", "name":"Courtyard", "description":"Keeper Sen waits beside a dry fountain. The observatory entrance leads north.", "exits":["hall"]},
+    {"id":"hall", "name":"Instrument hall", "description":"Dust covers abandoned instruments. A locked stair door leads to the dome; the courtyard lies behind you.", "exits":["courtyard","dome"]},
+    {"id":"dome", "name":"Observatory dome", "description":"An open cabinet holds the survey chart. Stairs lead down to the instrument hall.", "exits":["hall"]}
+  ],
+  "party": [
+    {"id":"mara", "name":"Mara", "search_bonus":3},
+    {"id":"oren", "name":"Oren", "search_bonus":1},
+    {"id":"tess", "name":"Tess", "search_bonus":4},
+    {"id":"vale", "name":"Vale", "search_bonus":2}
+  ]
+}

@@ -1,0 +1,18 @@
+[package]
+name = "journeyman-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "journeyman"
+path = "src/main.rs"
+
+[dependencies]
+journeyman-core.workspace = true
+clap.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

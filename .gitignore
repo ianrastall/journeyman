@@ -1,0 +1,6 @@
+/target/
+/dist/
+*.sqlite
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
