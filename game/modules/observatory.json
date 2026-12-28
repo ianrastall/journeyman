@@ -1,0 +1,23 @@
+{
+  "format":1, "id":"observatory-foundation-v1", "title":"The Quiet Observatory",
+  "objective":"Recover the survey chart from the dome and return it to Keeper Sen in the courtyard.",
+  "start":"court",
+  "rooms":{
+    "court":{"name":"Courtyard","text":"Keeper Sen waits beside a dry fountain. The observatory entrance leads north.","actions":[
+      {"label":"Ask Keeper Sen about the chart","unless":["key"],"give":["key"],"text":"“The stairs lead to the dome. Here, take my key. Bring the chart back to me.”"},
+      {"label":"Enter the instrument hall","to":"hall"},
+      {"label":"Return the chart to Keeper Sen","need":["chart"],"take":["chart"],"text":"Sen spreads the survey chart across the fountain rim. “There it is. We can trace the old meridian again.”","finish":true,"xp":300}
+    ]},
+    "hall":{"name":"Instrument hall","text":"Dust covers abandoned instruments. A brass sentinel stands beside the stair door. A faded sign invites visitors to test their mettle.","actions":[
+      {"label":"Search the trays for a spare key","unless":["searched","key"],"check":"Investigation","dc":12,"always":["searched"],"give":["key"],"text":"You find a spare stair key beneath a loose instrument tray.","fail":"No key here. Keeper Sen may have a spare."},
+      {"label":"Unlock the stair door","need":["key"],"unless":["unlocked"],"give":["unlocked"],"text":"The tumblers turn. The stair door opens."},
+      {"label":"Climb the stairs","need":["unlocked"],"to":"dome"},
+      {"label":"Challenge the sentinel  /  Optional","unless":["trained"],"battle":{"map":0,"name":"Training sentinel","count":1,"hp":24,"ac":13,"hit":4,"die":6,"bonus":2},"give":["trained"],"text":"The sentinel salutes and powers down.","xp":100},
+      {"label":"Return to the courtyard","to":"court"}
+    ]},
+    "dome":{"name":"Observatory dome","text":"A narrow slit in the roof casts a beam of light on an open chart cabinet.","actions":[
+      {"label":"Take the survey chart","unless":["chart"],"give":["chart"],"text":"You slip the survey chart into its case."},
+      {"label":"Descend to the hall","to":"hall"}
+    ]}
+  }
+}

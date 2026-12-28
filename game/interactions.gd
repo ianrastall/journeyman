@@ -1,0 +1,83 @@
+extends SceneTree
+const R=preload("res://rules.gd")
+const A=preload("res://advance.gd")
+const M=preload("res://magic.gd")
+const MC=preload("res://multiclass.gd")
+const Act=preload("res://actions.gd")
+func make(c,l):
+	var h=R.blank()
+	h.level=l
+	h.race=0
+	R.build(h,c)
+	return h
+func _initialize():
+	for c in range(12):
+		for l in range(1,21):
+			var h=make(c,l)
+			for key in Act.limits(h):
+				var tmp=h.duplicate(true)
+				Act.use(tmp,key)
+				Act.rest(tmp,false)
+				Act.rest(tmp,true)
+				assert(Act.left(tmp,key)==Act.limits(h)[key][0])
+			for key in Act.techniques(h):
+				var tmp=h.duplicate(true)
+				Act.technique(tmp,key)
+			for e in h.magic:
+				var payments=Act.cast_menu(h,e)
+				for method in payments.values():
+					var x=h.duplicate(true)
+					assert(Act.cast(x,e,method)!="Unavailable")
+	print("All 240 character resource checks passed")
+	var w=make(10,12)
+	R.refresh(w)
+	var ix=A.option_menu(w,"Invocation 1")
+	print("Invocation pool ",ix.size())
+	var d=make(3,3)
+	var old=R.hp(d)
+	assert(not "Giant Eagle" in A.option_menu(d,"Wild Shape 1"))
+	Act.technique(d,"Shape • Wolf")
+	assert(R.form(d) and d.effects["Wild Shape"]=="Wolf")
+	assert(R.hp(d)==old and R.score(d,0)==A.Beasts.FORMS.Wolf.scores[0])
+	assert(d.temp==3)
+	assert(Act.cast_menu(d,d.magic[0]).is_empty())
+	Act.end_effect(d,"Wild Shape")
+	assert(not R.form(d))
+	var rogue=make(8,15)
+	Act.technique(rogue,"Knock Out")
+	Act.technique(rogue,"Trip")
+	assert(Act.sneak(rogue)==1)
+	var pal=make(6,10)
+	var attack=R.attack(pal)
+	Act.technique(pal,"Sacred Weapon")
+	assert(R.attack(pal)!=attack)
+	assert(Act.left(pal,"Channel Divinity • Paladin")==1)
+	var monk=make(5,17)
+	Act.technique(monk,"Quivering Palm")
+	assert(Act.left(monk,"Focus Points")==13)
+	Act.rest(monk,false)
+	assert(Act.left(monk,"Focus Points")==17)
+	var f=make(4,2)
+	Act.hurt(f,8)
+	Act.use(f,"Second Wind")
+	assert(Act.health(f)>R.hp(f)-8)
+	var priest=make(2,17)
+	var friend=make(4,10)
+	Act.hurt(priest,9)
+	Act.hurt(friend,50)
+	var cure=priest.magic.filter(func(e):return e.spell=="Cure Wounds")[0]
+	Act.healing(priest,2,cure,Act.slot(2),[friend])
+	assert(friend.lost==50-32-R.mod(priest,4)-4 and priest.lost==5)
+	var pact=make(10,12)
+	R.refresh(pact)
+	var pool=A.option_groups(pact)["Invocation 1"]
+	assert("Agonizing Blast • Eldritch Blast" in pool and "Eldritch Spear • Eldritch Blast" in pool)
+	for opt in ["Agonizing Blast • Eldritch Blast","Eldritch Spear • Eldritch Blast"]:
+		assert(opt in pool)
+	var cleric=make(2,20)
+	Act.intervention(cleric,"Wish")
+	assert(cleric.divine_delay>=2)
+	Act.rest(cleric,true)
+	assert(not Act.left(cleric,"Divine Intervention"))
+	print("Class interactions PASS")
+	quit()

@@ -1,35 +1,34 @@
-param([switch]$SkipTests)
+param([string]$Godot, [switch]$SkipTests)
 $ErrorActionPreference = 'Stop'
-Push-Location $PSScriptRoot
+Push-Location "$PSScriptRoot/game"
 try {
-    if (-not $SkipTests) { & ./scripts/check.ps1 }
-    & ./scripts/build-desktop-core.ps1
-    dotnet restore apps/Journeyman/Journeyman.csproj --locked-mode -r win-x64 --nologo -v:q
-    if ($LASTEXITCODE) { throw 'Locked desktop restore failed.' }
-    dotnet build apps/Journeyman/Journeyman.csproj -c Release --no-restore --nologo -v:q
-    if ($LASTEXITCODE) { throw 'Desktop build/style check failed.' }
+    if (-not $Godot) { $Godot = (Get-ChildItem build -Filter '*console.exe' | Select-Object -First 1).FullName }
+    if (-not $Godot) { throw 'Supply -Godot or place the Godot console editor in game/build.' }
+    if (-not (Test-Path srd.dat)) { throw 'Download srd.dat from the release into game/ or run index_srd.py.' }
+    $iscc = @((Get-Command iscc -ErrorAction SilentlyContinue).Source,"$env:LOCALAPPDATA/Programs/Inno Setup 6/ISCC.exe","$([Environment]::GetFolderPath('ProgramFilesX86'))/Inno Setup 6/ISCC.exe") | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
+    if (-not $iscc) { throw 'Install Inno Setup 6.' }
+    function Invoke-JourneymanCheck($Name,$Arguments,$Match) {
+        $log = "build/$Name.log"
+        & $Godot @Arguments *> $log
+        if ($LASTEXITCODE -or (Select-String -Path $log -Pattern 'SCRIPT ERROR|ERROR:') -or ($Match -and -not (Select-String -Path $log -Pattern $Match))) {
+            Get-Content $log -Tail 15
+            throw "$Name failed"
+        }
+        Write-Host "$Name passed"
+    }
     if (-not $SkipTests) {
-        dotnet restore tests/Journeyman.InteropSmoke/Journeyman.InteropSmoke.csproj --locked-mode -r win-x64 --nologo -v:q
-        if ($LASTEXITCODE) { throw 'Locked interop restore failed.' }
-        dotnet run --project tests/Journeyman.InteropSmoke -c Release --no-restore
-        if ($LASTEXITCODE) { throw 'Managed/native checks failed.' }
+        foreach ($suite in 'levels','combinations','interactions','battle_tests') {
+            Invoke-JourneymanCheck $suite @('--headless','-s',"$suite.gd",'--quit-after','3') 'PASS'
+        }
+        foreach ($suite in 'tests','panels','multi_ui','battle_ui') {
+            Invoke-JourneymanCheck $suite @('--audio-driver','Dummy','-s',"$suite.gd",'--quit-after','240') 'PASS'
+        }
     }
-    $publish = Join-Path $PSScriptRoot 'artifacts/publish/Journeyman'
-    dotnet publish apps/Journeyman/Journeyman.csproj -c Release -r win-x64 --self-contained true --no-restore -o $publish --nologo -v:q
-    if ($LASTEXITCODE) { throw 'Desktop publish failed.' }
-    # App-local Microsoft VC runtime: Rust and WinUI native dependencies must not
-    # depend on a separately installed VC redistributable on the destination PC.
-    $vswhere = "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe"
-    $vsroot = & $vswhere -latest -products '*' -property installationPath
-    $crt = Get-ChildItem -LiteralPath (Join-Path $vsroot 'VC/Redist/MSVC') -Directory | Where-Object Name -match '^\d+\.' | Sort-Object Name -Descending | ForEach-Object { Join-Path $_.FullName 'x64/Microsoft.VC143.CRT' } | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
-    if (-not $crt) { throw 'Microsoft VC x64 redistributable files are required to bundle native prerequisites.' }
-    Get-ChildItem -LiteralPath $crt -Filter '*.dll' | Copy-Item -Destination $publish
-    foreach ($file in 'Journeyman.exe','Journeyman.pri','MainWindow.xbf','journeyman_desktop.dll','Microsoft.UI.Xaml.dll','coreclr.dll','vcruntime140.dll','vcruntime140_1.dll','msvcp140.dll') {
-        if (-not (Test-Path -LiteralPath (Join-Path $publish $file))) { throw "Publish missing $file" }
-    }
-    $iscc = @((Get-Command iscc -ErrorAction SilentlyContinue).Source,"${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe","$env:LOCALAPPDATA/Programs/Inno Setup 6/ISCC.exe") | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
-    if (-not $iscc) { throw 'Inno Setup 6 is required to produce the installer.' }
-    & $iscc /Qp "/DSourceDir=$publish" "/DOutputDir=$PSScriptRoot/artifacts/installer" installer/Journeyman.iss
+    Invoke-JourneymanCheck 'release' @('--headless','--export-release','Windows') ''
+    $run=Start-Process '.\Journeyman.exe' -WindowStyle Hidden -ArgumentList '--headless --log-file build/verify.log -- --verify-srd' -Wait -PassThru
+    Get-Content build/verify.log -Tail 8
+    if ($run.ExitCode -or -not (Select-String 'Release check    true' build/verify.log) -or (Select-String 'ERROR:' build/verify.log)) {throw 'Packaged game check failed.'}
+    & $iscc /Q setup.iss
     if ($LASTEXITCODE) { throw 'Installer build failed.' }
-    Get-Item artifacts/installer/Journeyman-0.2.0-Setup.exe
+    Get-Item ../Journeyman-0.6.0-Setup.exe
 } finally { Pop-Location }

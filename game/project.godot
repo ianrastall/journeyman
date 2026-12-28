@@ -1,0 +1,12 @@
+config_version=5
+[application]
+config/name="Journeyman"
+run/main_scene="res://book.tscn"
+[display]
+window/size/viewport_width=1360
+window/size/viewport_height=840
+window/size/window_width_override=1156
+window/size/window_height_override=714
+window/stretch/mode="canvas_items"
+[rendering]
+renderer/rendering_method="gl_compatibility"

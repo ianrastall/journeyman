@@ -1,0 +1,18 @@
+{
+  "format":1, "id":"copper-drift-v1", "title":"The Last Shift",
+  "objective":"Find the missing survey crew and get them past the broken relay.",
+  "start":"drift",
+  "rooms":{
+    "drift":{"name":"The copper drift","text":"Three lamps burn at the pithead. No one has signed out. Below, a patrol is cutting through the haulage cable.","actions":[
+      {"label":"Drive the patrol away","battle":{"map":0},"to":"sluice","text":"The cable holds. A bell rings below.","xp":150},
+      {"label":"Look for a way around the patrol","unless":["looked"],"always":["looked"],"check":"Survival","dc":13,"to":"sluice","text":"Old boot marks lead through a side tunnel.","fail":"The side tunnel ends in a fall of shale."}
+    ]},
+    "sluice":{"name":"Flooded gallery","text":"The surveyors have taken refuge on a ledge. Slingers watch the only crossing.","actions":[
+      {"label":"Signal the crew to open the sluice","unless":["signalled"],"always":["signalled"],"check":"Persuasion","dc":15,"to":"relay","text":"The surge sends the slingers running.","fail":"The crew cannot hear you over the water."},
+      {"label":"Cross the flooded gallery","battle":{"map":1},"to":"relay","text":"The crew joins you at the lift.","xp":150}
+    ]},
+    "relay":{"name":"The broken relay","text":"The lift cage is stuck. Its keeper drives a copper rod into the floor. Blue sparks jump between the rails.","actions":[
+      {"label":"Stop the relay keeper","battle":{"map":2},"finish":true,"text":"The relay goes quiet. You bring the last of the crew to daylight.","xp":300}
+    ]}
+  }
+}
